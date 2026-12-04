@@ -16,7 +16,18 @@ const columns=Array.from({length:7},(_,col)=>{
   el('board').append(b);return b;
 });
 function lock(message){busy=true;columns.forEach(b=>b.disabled=true);el('status').textContent=message;}
-function start(){
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+async function start(){
+  if(el('start').disabled)return;
+  el('start').disabled=true;
+  worker?.terminate();
+  if(state && !reduced()){
+    lock('Clearing the board…');
+    el('board').classList.add('clearing');
+    await new Promise(resolve=>setTimeout(resolve,360));
+    el('board').classList.remove('clearing');
+  }
+  el('start').disabled=false;
   worker?.terminate(); state=null; active=el('mode').value;
   columns.forEach(b=>Array.from(b.children).forEach(h=>h.className='hole'));
   lock('Loading game engine…');worker=new Worker('worker.js');
@@ -28,7 +39,20 @@ function start(){
     columns.forEach((b,c)=>{
       const cells=data.board.map(row=>row[c]);
       b.setAttribute('aria-label','Column '+(c+1)+', top to bottom: '+cells.map(v=>['empty or hidden','yours','computer'][v]).join(', '));
-      cells.forEach((v,r)=>b.children[r].className='hole p'+v+(v&&state&&state.board[r][c]!==v?' new':''));
+      cells.forEach((v,r)=>{
+        const hole=b.children[r];
+        const win=data.winning.some(([y,x])=>y===r && x===c);
+        hole.className='hole p'+v+(win?' winning':'');
+        const order=data.drops.findIndex(([y,x])=>y===r && x===c);
+        if(order<0||reduced())return;
+        const origin=data.drops[order][2];
+        const dx=columns[origin].getBoundingClientRect().left-b.getBoundingClientRect().left;
+        const dy=columns[c].children[0].getBoundingClientRect().top-hole.getBoundingClientRect().bottom;
+        hole.style.setProperty('--dx',dx+'px');
+        hole.style.setProperty('--dy',dy+'px');
+        hole.style.setProperty('--delay',(order*160)+'ms');
+        hole.classList.add('dropping');
+      });
       b.disabled=data.outcome!=='NONE'||!data.legal.includes(c);
     });
     let msg={NONE:'Choose a column.',Draw:'Draw. Start a new game to play again.',P1Win:'You won!',P2Win:'Computer wins.'}[data.outcome];

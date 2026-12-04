@@ -22,22 +22,44 @@ class Match:
         g = self.game
         if g.gameOver or col not in g.GetActions():
             raise ValueError("Choose an open column.")
+        drops = []
+        def record(origins):
+            for row, column in g.moves:
+                player = g.board[row][column]
+                if player == 1 or self.mode not in ("Blind", "All"):
+                    drops.append([5-row, column, origins[player]])
         if self.mode in ("Simultaneous", "All"):
             reply = self.ai.GetAction(self.budget)
             g.Turn(col, reply)
+            record({1:col, 2:reply})
             self.observe(reply)
             landing = next((c for r,c in g.moves if g.board[r][c]==1), None)
         else:
             g.Turn(col)
+            record({1:col})
             landing = g.moves[-1][1]
             self.observe(None)
             if not g.gameOver:
                 reply = self.ai.GetAction(self.budget)
                 g.Turn(reply)
+                record({2:reply})
                 self.observe(reply)
-        return self.view(col, landing)
+        return self.view(col, landing, drops)
 
-    def view(self, col=None, landing=None):
+    def view(self, col=None, landing=None, drops=()):
         g = self.game
-        return json.dumps(dict(board=g.GetState(1), legal=g.GetActions(),
+        board = g.board[::-1] if g.gameOver else g.GetState(1)
+        winning = set()
+        if g.gameOver:
+            directions = [(0,1),(1,1),(1,-1)]
+            if self.mode not in ("Blind","All"):
+                directions.append((1,0))
+            for r, row in enumerate(board):
+                for c, player in enumerate(row):
+                    if player:
+                        for dr, dc in directions:
+                            cells = [(r+i*dr,c+i*dc) for i in range(4)]
+                            if all(0<=y<6 and 0<=x<7 and board[y][x]==player for y,x in cells):
+                                winning.update(cells)
+        return json.dumps(dict(board=board, winning=sorted(winning), drops=drops, legal=g.GetActions(),
                                outcome=g.outcome.name, chosen=col, landing=landing))
