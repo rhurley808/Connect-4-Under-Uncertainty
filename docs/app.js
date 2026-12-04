@@ -45,13 +45,22 @@ async function start(){
         hole.className='hole p'+v+(win?' winning':'');
         const order=data.drops.findIndex(([y,x])=>y===r && x===c);
         if(order<0||reduced())return;
-        const origin=data.drops[order][2];
-        const dx=columns[origin].getBoundingClientRect().left-b.getBoundingClientRect().left;
-        const dy=columns[c].children[0].getBoundingClientRect().top-hole.getBoundingClientRect().bottom;
-        hole.style.setProperty('--dx',dx+'px');
-        hole.style.setProperty('--dy',dy+'px');
-        hole.style.setProperty('--delay',(order*160)+'ms');
-        hole.classList.add('dropping');
+        const path=data.drops[order][3];
+        const box=hole.getBoundingClientRect();
+        const pitch=columns[c].children[1].getBoundingClientRect().top-columns[c].children[0].getBoundingClientRect().top;
+        let elapsed=0;
+        const frames=path.map(([row,column],i)=>{
+          if(i) elapsed+=column===path[i-1][1] ? 75*Math.sqrt(row-path[i-1][0]) : 120;
+          const x=columns[column].children[r].getBoundingClientRect().left-box.left;
+          return {transform:'translate('+x+'px,'+((row-r)*pitch)+'px)',offset:elapsed,
+                  easing:i+1<path.length && path[i+1][1]===column?'ease-in':'ease-in-out'};
+        });
+        frames.forEach(frame=>frame.offset/=elapsed);
+        const disc=document.createElement('span');
+        disc.className='moving-disc';
+        hole.append(disc);
+        const motion=disc.animate(frames,{duration:elapsed,delay:order*300,fill:'both'});
+        motion.onfinish=()=>disc.remove();
       });
       b.disabled=data.outcome!=='NONE'||!data.legal.includes(c);
     });

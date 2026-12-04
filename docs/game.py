@@ -24,10 +24,19 @@ class Match:
             raise ValueError("Choose an open column.")
         drops = []
         def record(origins):
+            heights = [sum(cell != 0 for cell in stack) for stack in zip(*g.board)]
+            for _, column in g.moves:
+                heights[column] -= 1
             for row, column in g.moves:
                 player = g.board[row][column]
                 if player == 1 or self.mode not in ("Blind", "All"):
-                    drops.append([5-row, column, origins[player]])
+                    origin = origins[player]
+                    step = 1 if column >= origin else -1
+                    path = [[-1, origin], [5-heights[origin], origin]]
+                    for adjacent in range(origin + step, column + step, step):
+                        path.extend([[path[-1][0], adjacent], [5-heights[adjacent], adjacent]])
+                    drops.append([5-row, column, origin, path])
+                heights[column] += 1
         if self.mode in ("Simultaneous", "All"):
             reply = self.ai.GetAction(self.budget)
             g.Turn(col, reply)
